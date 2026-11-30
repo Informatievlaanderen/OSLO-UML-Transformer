@@ -42,8 +42,17 @@ export class ClassShapeBaseHandler extends ShaclHandler {
 
     // Skip generating a NodeShape for filtered URIs
     // https://github.com/Informatievlaanderen/OSLO-UML-Transformer/issues/191
+    // However, if the class itself has attributes,
+    // we should still generate a NodeShape so those property shapes have a valid target.
     if (shouldFilterUri(assignedURI)) {
-      return;
+      const hasProperties =
+        store.findSubjects(ns.rdfs('domain'), subject).length > 0;
+      if (!hasProperties) {
+        this.logger.info(
+          `[ClassShapeBaseHandler]: "No shape generated for ${subject.value}" with filtered assigned URI "${assignedURI.value}".`,
+        )
+        return;
+      }
     }
 
     const label: RDF.Literal | undefined = getApplicationProfileLabel(

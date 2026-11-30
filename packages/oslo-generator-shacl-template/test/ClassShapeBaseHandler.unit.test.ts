@@ -13,6 +13,7 @@ import type { NamedOrBlankNode } from '../lib/types/IHandler';
 import {
   baseData,
   baseDataWithoutAssignedURI,
+  baseDataWithSkosConceptAndProperties,
   baseDataWithSubClass,
 } from './data/classShapeBaseHandlerMockData';
 import { parseJsonld } from './test-utils';
@@ -149,6 +150,56 @@ describe('ClassShapeBaseHandler', () => {
         `Unable to find the assigned URI for subject "http://example.org/.well-known/id/class/1".`,
       ),
     );
+  });
+
+  it('should skip NodeShape generation for a filtered URI without properties', async () => {
+    store.addQuads(await parseJsonld({
+      '@id': 'http://example.org/.well-known/id/class/1',
+      '@type': 'http://www.w3.org/2000/01/rdf-schema#Class',
+      'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#assignedURI': {
+        '@id': 'http://www.w3.org/2004/02/skos/core#Concept',
+      },
+      'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#vocLabel': {
+        '@value': 'myLabel',
+        '@language': 'nl',
+      },
+    }));
+    handler.handle(
+      df.namedNode('http://example.org/.well-known/id/class/1'),
+      store,
+      shaclStore,
+    );
+
+    const shaclQuads: RDF.Quad[] = shaclStore.findQuads(null, null, null, null);
+    expect(shaclQuads.length).toBe(0);
+  });
+
+  it('should generate NodeShape for a filtered URI when the class has properties', async () => {
+    store.addQuads(await parseJsonld(baseDataWithSkosConceptAndProperties));
+    handler.handle(
+      df.namedNode('http://example.org/.well-known/id/class/1'),
+      store,
+      shaclStore,
+    );
+
+    const shaclQuads: RDF.Quad[] = shaclStore.findQuads(null, null, null, null);
+
+    expect(shaclQuads.length).toBe(5);
+    expect(
+      shaclQuads.some(
+        (quad: RDF.Quad) =>
+          quad.object.equals(ns.shacl('NodeShape')) &&
+          quad.subject.equals(df.namedNode('http://example.org/id/shape/1')),
+      ),
+    ).toBe(true);
+
+    expect(
+      shaclQuads.some(
+        (quad: RDF.Quad) =>
+          quad.predicate.equals(ns.shacl('targetClass')) &&
+          quad.object.equals(df.namedNode('http://www.w3.org/2004/02/skos/core#Concept')),
+      ),
+    ).toBe(true);
   });
 
   it('should add target class to super class', async () => {
