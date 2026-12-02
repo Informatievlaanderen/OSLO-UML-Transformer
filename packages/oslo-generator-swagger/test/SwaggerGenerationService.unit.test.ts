@@ -236,6 +236,109 @@ describe('SwaggerGenerationService', () => {
     expect(achternaamSchema.required).toContain('@value');
   });
 
+  it('should not require @type for expanded xsd:dateTime primitives', async () => {
+    await service.store.addQuads(await parseJsonld(kvsInput));
+    await service.run();
+
+    const swagger = JSON.parse(
+      readFileSync('output/swagger/example.json').toString(),
+    );
+
+    // Activeringstraject.startdatum uses xsd:dateTime which has @type in PropertiesExpanded
+    const startdatumSchema =
+      swagger.components.schemas['Activeringstraject.startdatum'];
+    expect(startdatumSchema).toBeDefined();
+    expect(startdatumSchema.type).toBe('object');
+    expect(startdatumSchema.properties['@value']).toBeDefined();
+    expect(startdatumSchema.properties['@type']).toBeDefined();
+    // @type should NOT be in required (JSON-LD allows { "@value": "test" } without @type)
+    expect(startdatumSchema.required).toEqual(['@value']);
+    expect(startdatumSchema.required).not.toContain('@type');
+
+    // Activeringstraject.einddatum also uses xsd:dateTime
+    const einddatumSchema =
+      swagger.components.schemas['Activeringstraject.einddatum'];
+    expect(einddatumSchema).toBeDefined();
+    expect(einddatumSchema.required).toEqual(['@value']);
+    expect(einddatumSchema.required).not.toContain('@type');
+
+    // Deeltraject.startdatum also uses xsd:dateTime
+    const deeltrajectStartSchema =
+      swagger.components.schemas['Deeltraject.startdatum'];
+    expect(deeltrajectStartSchema).toBeDefined();
+    expect(deeltrajectStartSchema.required).toEqual(['@value']);
+    expect(deeltrajectStartSchema.required).not.toContain('@type');
+
+    // Deeltraject.einddatum also uses xsd:dateTime
+    const deeltrajectEindSchema =
+      swagger.components.schemas['Deeltraject.einddatum'];
+    expect(deeltrajectEindSchema).toBeDefined();
+    expect(deeltrajectEindSchema.required).toEqual(['@value']);
+    expect(deeltrajectEindSchema.required).not.toContain('@type');
+
+    // Geboorte.datum also uses xsd:dateTime
+    const geboorteDatumSchema =
+      swagger.components.schemas['Geboorte.datum'];
+    expect(geboorteDatumSchema).toBeDefined();
+    expect(geboorteDatumSchema.required).toEqual(['@value']);
+    expect(geboorteDatumSchema.required).not.toContain('@type');
+  });
+
+  it('should not require @type for expanded xsd:string primitives', async () => {
+    await service.store.addQuads(await parseJsonld(kvsInput));
+    await service.run();
+
+    const swagger = JSON.parse(
+      readFileSync('output/swagger/example.json').toString(),
+    );
+
+    // GeregistreerdPersoon.achternaam uses xsd:string which has no @type in PropertiesExpanded
+    const achternaamSchema =
+      swagger.components.schemas['GeregistreerdPersoon.achternaam'];
+    expect(achternaamSchema).toBeDefined();
+    expect(achternaamSchema.type).toBe('object');
+    expect(achternaamSchema.properties['@value']).toBeDefined();
+    // xsd:string has no @type in PropertiesExpanded, so only @value should be required
+    expect(achternaamSchema.required).toEqual(['@value']);
+
+    // GeregistreerdPersoon.voornaam also uses xsd:string
+    const voornaamSchema =
+      swagger.components.schemas['GeregistreerdPersoon.voornaam'];
+    expect(voornaamSchema).toBeDefined();
+    expect(voornaamSchema.required).toEqual(['@value']);
+
+    // Persoon.achternaam also uses xsd:string
+    const persoonAchternaamSchema =
+      swagger.components.schemas['Persoon.achternaam'];
+    expect(persoonAchternaamSchema).toBeDefined();
+    expect(persoonAchternaamSchema.required).toEqual(['@value']);
+
+    // Persoon.voornaam also uses xsd:string
+    const persoonVoornaamSchema =
+      swagger.components.schemas['Persoon.voornaam'];
+    expect(persoonVoornaamSchema).toBeDefined();
+    expect(persoonVoornaamSchema.required).toEqual(['@value']);
+  });
+
+  it('should still require @value and @language for expanded rdf:langString primitives', async () => {
+    await service.store.addQuads(await parseJsonld(kvsInput));
+    await service.run();
+
+    const swagger = JSON.parse(
+      readFileSync('output/swagger/example.json').toString(),
+    );
+
+    // Deeltraject.naam uses rdf:langString which has @language instead of @type
+    const naamSchema =
+      swagger.components.schemas['Deeltraject.naam'];
+    expect(naamSchema).toBeDefined();
+    expect(naamSchema.type).toBe('object');
+    expect(naamSchema.properties['@value']).toBeDefined();
+    expect(naamSchema.properties['@language']).toBeDefined();
+    // rdf:langString has @language, not @type, so required should be ['@value', '@language']
+    expect(naamSchema.required).toEqual(['@value', '@language']);
+  });
+
   it('should generate a valid Swagger API document in JSON (compacted)', async () => {
     const compactedService = <any>new SwaggerGenerationService(
       logger,
