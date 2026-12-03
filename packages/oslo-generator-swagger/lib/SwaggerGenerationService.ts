@@ -116,6 +116,51 @@ export class SwaggerGenerationService implements IService {
     return !!schema[label];
   }
 
+  /**
+ * Recursively collects all descendant class labels of a given class.
+ * This ensures that OpenAPI oneOf discriminators include grandchildren
+ * and deeper descendants, not just direct subclasses.
+ * @param classId The root class to start collecting from.
+ * @returns An array of PascalCase class labels of all descendants.
+ */
+  private collectSubclasses(classId: RDF.Term): string[] {
+    const subclasses: string[] = [];
+    const visited = new Set<string>();
+
+    const walk = (node: RDF.Term): void => {
+      if (visited.has(node.value)) return;
+      visited.add(node.value);
+
+      for (const subclassId of this.store.findSubjects(
+        ns.rdfs('subClassOf'),
+        node,
+      )) {
+        const subclassLabel = getApplicationProfileLabel(
+          subclassId,
+          this.store,
+          this.configuration.language,
+        )?.value;
+
+        if (!subclassLabel) {
+          console.error(
+            `Unable to retrieve subclass label of ${subclassId}`,
+          );
+          continue;
+        }
+
+        const label = toPascalCase(subclassLabel);
+        if (!subclasses.includes(label)) {
+          subclasses.push(label);
+        }
+
+        walk(subclassId);
+      }
+    };
+
+    walk(classId);
+    return subclasses;
+  }
+
   public async init(): Promise<void> {
     return this.store.addQuadsFromFile(this.configuration.input);
   }
@@ -618,25 +663,8 @@ export class SwaggerGenerationService implements IService {
       const attributeDatatypeAbstract =
         this.store.isAbstractClass(attributeRangeId);
 
-      /* Attribute datatypes may have a super class assigned, but any subclass of this super class must be allowed */
-      const subclasses: string[] = [];
-      for (const subclassId of this.store.findSubjects(
-        ns.rdfs('subClassOf'),
-        attributeRangeId,
-      )) {
-        const subclassLabel = getApplicationProfileLabel(
-          subclassId,
-          this.store,
-          this.configuration.language,
-        )?.value;
-
-        if (!subclassLabel) {
-          console.error(`Unable to retrieve subclass label of ${subclassId}`);
-          continue;
-        }
-
-        subclasses.push(toPascalCase(subclassLabel));
-      }
+      // Attribute datatypes may have a super class assigned, but any subclass of this super class must be allowed too 
+      const subclasses = this.collectSubclasses(attributeRangeId);
 
       /* Cardinality */
       if (!attributeMinCount || !attributeMaxCount) {
@@ -851,9 +879,9 @@ export class SwaggerGenerationService implements IService {
     const isYaml = outputFormat === OutputFormat.Yaml;
     const data = isYaml
       ? yaml.dump(JSON.parse(JSON.stringify(obj)), {
-          noRefs: true,
-          lineWidth: -1,
-        })
+        noRefs: true,
+        lineWidth: -1,
+      })
       : JSON.stringify(obj, null, 2);
     const filePath = path.join(this.configuration.output, outputPath);
 
