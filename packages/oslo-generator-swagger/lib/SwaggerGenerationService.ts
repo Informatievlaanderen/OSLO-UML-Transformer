@@ -663,10 +663,7 @@ export class SwaggerGenerationService implements IService {
       const attributeDatatypeAbstract =
         this.store.isAbstractClass(attributeRangeId);
 
-      /* Attribute datatypes may have a super class assigned, but any subclass of this super class must be allowed.
-       * Collect all descendants recursively, because OpenAPI only goes 1 level deep with oneOf discriminators.
-       * Without recursion, grandchildren like AfstammingDalendeLijn (child of Afstamming, child of Persoonsrelatie)
-       * would be missing from the oneOf of the Persoonsrelatie property. */
+      // Attribute datatypes may have a super class assigned, but any subclass of this super class must be allowed too 
       const subclasses = this.collectSubclasses(attributeRangeId);
 
       /* Cardinality */
