@@ -949,6 +949,7 @@ describe('SwaggerGenerationService', () => {
             type: 'string',
             description: 'Object type (klasse Euronorm)',
             pattern: '^Euronorm$',
+            default: 'Euronorm',
           },
           code: { $ref: '#/components/schemas/Euronorm.code' },
           voorkeursnaam: {
