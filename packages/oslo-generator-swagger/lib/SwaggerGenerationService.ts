@@ -729,7 +729,7 @@ export class SwaggerGenerationService implements IService {
       if (attributeMinCount == '1') required.push(attributeLabel);
     }
 
-    /* Remove duplicates which may be introduced due to redefine/subsetting in inheritance */
+    /* Remove duplicates which may be introduced due to subsetting or multiple paths in inheritance */
     return {
       properties: attributeProperties,
       required: [...new Set(required)],

@@ -228,7 +228,49 @@ function isSubclassOf(
   return false;
 }
 
+// Removes every attribute that is redefined by another attribute in the list.
+// Subsetted attributes are kept: a subset exists next to its parent attribute
+function removeRedefinedAttributes(
+  attributeIds: RDF.Term[],
+  store: QuadStore,
+): RDF.Term[] {
+  const ids = new Set(attributeIds.map((attributeId) => attributeId.value));
+  const redefinedIds = new Set<string>();
+
+  for (const crossReferenceId of store.findSubjects(
+    ns.rdf('type'),
+    ns.oslo('RedefinedAttribute'),
+  )) {
+    const childId = store.getChildAttribute(crossReferenceId);
+    const parentId = store.getParentAttribute(crossReferenceId);
+    if (childId && parentId && ids.has(childId.value))
+      redefinedIds.add(parentId.value);
+  }
+
+  return attributeIds.filter(
+    (attributeId) => !redefinedIds.has(attributeId.value),
+  );
+}
+
+/**
+ * Finds the attributes that apply to a class: its own and all inherited ones,
+ * without the attributes that are redefined by another one of them
+ */
 export function findAllAttributes(
+  subject: RDF.Term,
+  attributeIds: RDF.Term[],
+  store: QuadStore,
+  logger: Logger,
+): RDF.Term[] {
+  // Only filter once all attributes are known. Filtering halfway breaks chains of redefinitions:
+  // an attribute may be removed before the attribute it redefines itself is found
+  return removeRedefinedAttributes(
+    collectAttributes(subject, attributeIds, store, logger),
+    store,
+  );
+}
+
+function collectAttributes(
   subject: RDF.Term,
   attributeIds: RDF.Term[],
   store: QuadStore,
@@ -273,7 +315,7 @@ export function findAllAttributes(
 
   // Recursive search further for attributes
   for (const parentId of parentIds)
-    attributeIds = findAllAttributes(
+    attributeIds = collectAttributes(
       parentId,
       attributeIds,
       store,

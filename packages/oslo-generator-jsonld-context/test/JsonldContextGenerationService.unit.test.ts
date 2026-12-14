@@ -15,6 +15,7 @@ import {
   jsonldData,
   jsonldInheritanceData,
   jsonldPropertyWithMaxCardinality,
+  jsonldRedefinedPropertyData,
   jsonLdWithoutAssignedUris,
   propertyJsonld,
   propertyJsonldWithDuplicates,
@@ -191,6 +192,36 @@ describe('JsonldContextGenerationService', () => {
       },
     });
   });
+
+  it.each([
+    ['parent first', jsonldRedefinedPropertyData],
+    ['child first', [...jsonldRedefinedPropertyData].reverse()],
+  ])(
+    'should only use the redefining property in a scoped context (%s)',
+    async (_, data) => {
+      store.addQuads(await parseJsonld(data));
+      const service = <any>new JsonldContextGenerationService(
+        logger,
+        <any>{
+          language: 'en',
+          scopedContext: true,
+          enablePolymorphism: false,
+        },
+        store,
+      );
+
+      const context = await service.generateContext();
+      expect(context.TestClass['@context'].testProperty).toEqual({
+        '@id': 'http://example.org/id/property/1',
+        '@type': 'http://example.org/id/class/2',
+        '@container': '@set',
+      });
+      expect(context.AnotherTestClass['@context'].testProperty).toEqual({
+        '@id': 'http://example.org/id/property/1',
+        '@type': 'http://example.org/id/class/2',
+      });
+    },
+  );
 
   it('should add prefixes to the context when addDomainPrefix is set', async () => {
     store.addQuads(await parseJsonld(jsonldData));

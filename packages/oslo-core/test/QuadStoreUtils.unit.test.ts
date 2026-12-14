@@ -36,6 +36,24 @@ function buildStore(
   return store;
 }
 
+// Adds a cross reference between attributes for every [child, parent] pair, as the converter writes it
+function addCrossReferences(
+  store: QuadStore,
+  id: (name: string) => RDF.NamedNode,
+  type: 'RedefinedAttribute' | 'SubsettedAttribute',
+  pairs: [string, string][],
+): void {
+  const df = new DataFactory();
+  for (const [child, parent] of pairs) {
+    const reference = id(`${type}-${child}-${parent}`);
+    store.addQuads([
+      df.quad(reference, ns.rdf('type'), ns.oslo(type)),
+      df.quad(reference, ns.oslo('childAttribute'), id(child)),
+      df.quad(reference, ns.oslo('parentAttribute'), id(parent)),
+    ]);
+  }
+}
+
 // Attribute names of the class named `name`, using the same id function as buildStore.
 // Sorted: the store does not guarantee an order, duplicates stay visible
 function attributesOf(
@@ -302,5 +320,145 @@ describe('findAllAttributes', () => {
     expect(logger.warn).toHaveBeenCalledWith(
       '[QuadStore]: Circular reference detected for http://example.org/A',
     );
+  });
+
+  describe('redefined attributes', () => {
+    it('should replace an inherited attribute by the attribute that redefines it', () => {
+      const store = buildStore(
+        id,
+        { Agent: 'urn:agent', Person: 'urn:person' },
+        [['Person', 'Agent']],
+        [
+          ['agentId', 'Agent'],
+          ['agentName', 'Agent'],
+          ['personId', 'Person'],
+        ],
+      );
+      addCrossReferences(store, id, 'RedefinedAttribute', [
+        ['personId', 'agentId'],
+      ]);
+
+      expect(attributesOf('Person', store, logger, id)).toEqual([
+        'agentName',
+        'personId',
+      ]);
+      // The redefinition does not apply to the parent itself
+      expect(attributesOf('Agent', store, logger, id)).toEqual([
+        'agentId',
+        'agentName',
+      ]);
+    });
+
+    // The store returns the parents of a class in the order in which the classes were added to it
+    it.each<[string, string[]]>([
+      ['the closest parent first', ['Practitioner', 'Person', 'Agent']],
+      ['the furthest parent first', ['Agent', 'Person', 'Practitioner']],
+    ])(
+      'should only keep the last attribute of a chain of redefinitions with %s',
+      (_, classNames) => {
+        // Practitioner also inherits from Agent directly, so agentId is reached through two paths
+        const store = buildStore(
+          id,
+          Object.fromEntries(classNames.map((name) => [name, `urn:${name}`])),
+          [
+            ['Person', 'Agent'],
+            ['Practitioner', 'Person'],
+            ['Practitioner', 'Agent'],
+          ],
+          [
+            ['agentId', 'Agent'],
+            ['personId', 'Person'],
+            ['practitionerId', 'Practitioner'],
+          ],
+        );
+        addCrossReferences(store, id, 'RedefinedAttribute', [
+          ['personId', 'agentId'],
+          ['practitionerId', 'personId'],
+        ]);
+
+        expect(attributesOf('Practitioner', store, logger, id)).toEqual([
+          'practitionerId',
+        ]);
+        expect(attributesOf('Person', store, logger, id)).toEqual(['personId']);
+        expect(attributesOf('Agent', store, logger, id)).toEqual(['agentId']);
+      },
+    );
+
+    it('should not apply a redefinition to siblings', () => {
+      const store = buildStore(
+        id,
+        {
+          Agent: 'urn:agent',
+          Person: 'urn:person',
+          Organisation: 'urn:organisation',
+          Software: 'urn:software',
+        },
+        [
+          ['Person', 'Agent'],
+          ['Organisation', 'Agent'],
+          ['Software', 'Agent'],
+        ],
+        [
+          ['agentId', 'Agent'],
+          ['personId', 'Person'],
+          ['organisationId', 'Organisation'],
+        ],
+      );
+      addCrossReferences(store, id, 'RedefinedAttribute', [
+        ['personId', 'agentId'],
+        ['organisationId', 'agentId'],
+      ]);
+
+      expect(attributesOf('Person', store, logger, id)).toEqual(['personId']);
+      expect(attributesOf('Organisation', store, logger, id)).toEqual([
+        'organisationId',
+      ]);
+      expect(attributesOf('Software', store, logger, id)).toEqual(['agentId']);
+    });
+
+    it('should replace an attribute inherited through a dummy parent', () => {
+      const store = buildStore(
+        id,
+        {
+          Practitioner: 'urn:practitioner',
+          Dummy: 'urn:person',
+          Person: 'urn:person',
+        },
+        [['Practitioner', 'Dummy']],
+        [
+          ['practitionerId', 'Practitioner'],
+          ['personId', 'Person'],
+          ['personName', 'Person'],
+        ],
+      );
+      addCrossReferences(store, id, 'RedefinedAttribute', [
+        ['practitionerId', 'personId'],
+      ]);
+
+      expect(attributesOf('Practitioner', store, logger, id)).toEqual([
+        'personName',
+        'practitionerId',
+      ]);
+    });
+
+    it('should keep an attribute next to the attribute that subsets it', () => {
+      const store = buildStore(
+        id,
+        { Agent: 'urn:agent', Person: 'urn:person' },
+        [['Person', 'Agent']],
+        [
+          ['agentId', 'Agent'],
+          ['personId', 'Person'],
+        ],
+      );
+      addCrossReferences(store, id, 'SubsettedAttribute', [
+        ['personId', 'agentId'],
+      ]);
+
+      expect(attributesOf('Person', store, logger, id)).toEqual([
+        'agentId',
+        'personId',
+      ]);
+    });
   });
 });
