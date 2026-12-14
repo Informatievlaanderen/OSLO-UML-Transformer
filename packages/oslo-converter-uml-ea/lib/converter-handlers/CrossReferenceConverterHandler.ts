@@ -31,10 +31,21 @@ export class CrossReferenceConverterHandler extends ConverterHandler<EaCrossRefe
     uriRegistry: UriRegistry,
     store: QuadStore,
   ): Promise<QuadStore> {
-    // Only the information of the target diagram's package is added to the output
-    model.crossReferences.forEach((object) =>
-      store.addQuads(this.createQuads(object, uriRegistry)),
-    );
+    // The model contains the cross references of the whole EAP file. Only those between two attributes
+    // that are in the output themselves are added. The attributes are already in the store, because
+    // ConverterHandlerService converts them before the cross references
+    const isExported = (osloGuid: string): boolean =>
+      store.getDomain(
+        this.df.namedNode(`${this.baseUrnScheme}:${osloGuid}`),
+      ) !== undefined;
+
+    model.crossReferences
+      .filter(
+        (x) => isExported(x.childOsloGuid) && isExported(x.parentOsloGuid),
+      )
+      .forEach((object) =>
+        store.addQuads(this.createQuads(object, uriRegistry)),
+      );
 
     return store;
   }
