@@ -1,22 +1,14 @@
 [
   {
-    "urlref": "/doc/implementatiemodel/magda/persoon/v0.4.0",
-    "repository": "https://github.com/Informatievlaanderen/OSLOthema-persoon",
-    "branchtag": "dummy-kristof",
-    "name": "persoon",
-    "filename": "config/persoon-magda-im.json",
-    "contextgenerator": {
-      "parameters": "--scopedContext true --enablePolymorphism false"
+    "urlref": "/doc/applicatieprofiel/ssn-sosa-vl-test/ontwerpstandaard/2026-12-11",
+    "repository": "https://github.com/Informatievlaanderen/OSLOthema-SSNSOSA-VL",
+    "branchtag": "test-zijdiagrammen",
+    "name": "ssn-sosa-vl-test",
+    "filename": "config/ssn-sosa-vl-test-ap.json",
+    "eaconverter": {
+      "parameters": "--sideDiagrams Bemonstering1 Aansturing1"
     },
-    "swaggergenerator": {
-      "parameters": "--title 'MAGDA persoon.personen REST' --description 'MAGDA OSLO-conforme REST API voor persoon.personen (MVP)' --versionAPI 0.4.0 --versionSwagger 3.1.0 --disableLinks --language nl --excludeProperties Inwonerschap.persoon Gezinsrelatie.vanPersoon Huwelijk.vanPersoon Samenwonen.vanPersoon Afstamming.vanPersoon AfstammingDalendeLijn.vanPersoon AfstammingOpgaandeLijn.vanPersoon --licenseURL https://vlaamseoverheid.atlassian.net/wiki/spaces/MG/pages/9056387121/persoon.personen+-+v1#Gebruiksvoorwaarden --licenseName Gebruiksvoorwaarden --outputFormat application/yaml --contactURL https://vlaamseoverheid.atlassian.net/servicedesk/customer/portal/2038 --contactName MAGDA Service Desk --expanded true"
-    },
-    "navigation": {
-      "prev": "/doc/implementatiemodel/magda/persoon/v0.3.0"
-    },
-    "bundle": true,
-    "bundleDirectory": "/resources/OSLO-Persoon-MAGDA-IM/artefacts",
-    "dummy": "167",
-    "disabled": false
+    "navigation": {},
+    "dummy": "002"
   }
 ]

@@ -268,6 +268,135 @@ else
 fi
 end_test || LANGUAGES_OVERRIDE_FAILED=1
 
+# --- test: overview image count ----------------------------------------------
+# Verifies that the metadata step injects overviewImageCount when overview
+# images (overview*.jpg / overview*.svg) are present in the target html dir.
+# This simulates what copy_skeleton.sh does when a site-skeleton directory
+# contains overview images for the publication point.
+start_test "overview-image-count"
+OC_WS="${WORKSPACE}/overview-image-count-ws"
+rm -rf "${OC_WS}"
+mkdir -p "${OC_WS}/src/doc/overview-test" "${OC_WS}/config" "${OC_WS}/report4/doc/overview-test"
+cat > "${OC_WS}/src/doc/overview-test/.publication-point.json" << 'EOF'
+{
+  "urlref": "/doc/overview-test",
+  "name": "overview-test",
+  "languages": ["nl"]
+}
+EOF
+cat > "${OC_WS}/src/doc/overview-test/.names.json" << 'EOF'
+[
+  {
+    "name": "overview-test",
+    "type": "voc",
+    "eap": "Test.eap",
+    "template": "test.j2",
+    "title": "Test",
+    "publication-state": "https://data.vlaanderen.be/id/concept/StandaardStatus/KandidaatStandaard",
+    "publication-date": "2026-01-01",
+    "translation": [
+      { "language": "nl", "template": "test.j2", "title": "Test", "translationjson": "test_nl.json", "mergefile": "merge_test_nl.jsonld", "autotranslate": false }
+    ]
+  }
+]
+EOF
+echo "doc/overview-test" > "${OC_WS}/checkouts.txt"
+cp "${CONFIG_JSON}" "${OC_WS}/config/config.json"
+# Build the all-*.jsonld the way extract-what-4.sh does (publication-point + names)
+jq -s '.[0] + .[1][0]' \
+    "${OC_WS}/src/doc/overview-test/.publication-point.json" \
+    "${OC_WS}/src/doc/overview-test/.names.json" \
+    > "${OC_WS}/report4/doc/overview-test/all-overview-test.jsonld"
+# Simulate copy_skeleton.sh: place overview images in the target html directory
+mkdir -p "${OC_WS}/target/doc/overview-test/html"
+touch "${OC_WS}/target/doc/overview-test/html/overview.jpg"
+touch "${OC_WS}/target/doc/overview-test/html/overview_Aansturing.jpg"
+touch "${OC_WS}/target/doc/overview-test/html/overview_Bemonstering.jpg"
+# Also add a non-overview image that should not be counted
+touch "${OC_WS}/target/doc/overview-test/html/some_other.jpg"
+
+docker run --rm \
+    -v "${OC_WS}:${CONTAINER_WORKSPACE}" \
+    -e TOOLCHAIN_TOKEN="${CI_TOKEN}" \
+    -e CIRCLE_BRANCH="test" \
+    -e CIRCLE_WORKING_DIRECTORY="/usr/local/lib/pipeline" \
+    -e AZURETRANSLATIONKEY="${AZURETRANSLATIONKEY:-dummy}" \
+    "${IMAGE}" render-details4.sh "${CONTAINER_WORKSPACE}" metadata "${CONTAINER_WORKSPACE}/config" >/dev/null 2>&1
+assert_exit 0 "$?"
+META_FILE="${OC_WS}/report4/doc/overview-test/html/meta_overview-test_nl.json"
+assert_file_exists "${META_FILE}" "metadata file for overview-test"
+assert_json_valid "${META_FILE}" "metadata is valid JSON"
+OC_COUNT=$(jq -r '.overviewImageCount // 0' "${META_FILE}")
+if [ "${OC_COUNT}" = "3" ]; then
+    echo "PASS: overviewImageCount is 3 (overview.jpg, overview_Aansturing.jpg, overview_Bemonstering.jpg)"
+else
+    echo "FAIL: expected overviewImageCount=3, got ${OC_COUNT}"
+    echo "  metadata file: ${META_FILE}"
+    jq '.' "${META_FILE}"
+    OVERVIEW_IMAGE_COUNT_FAILED=1
+fi
+end_test || OVERVIEW_IMAGE_COUNT_FAILED=1
+
+# --- test: overview image count — no images ----------------------------------
+# Verifies that overviewImageCount is absent from the metadata when no
+# overview images exist in the target html directory.
+start_test "overview-image-count-zero"
+OC0_WS="${WORKSPACE}/overview-image-count-zero-ws"
+rm -rf "${OC0_WS}"
+mkdir -p "${OC0_WS}/src/doc/overview-zero-test" "${OC0_WS}/config" "${OC0_WS}/report4/doc/overview-zero-test"
+cat > "${OC0_WS}/src/doc/overview-zero-test/.publication-point.json" << 'EOF'
+{
+  "urlref": "/doc/overview-zero-test",
+  "name": "overview-zero-test",
+  "languages": ["nl"]
+}
+EOF
+cat > "${OC0_WS}/src/doc/overview-zero-test/.names.json" << 'EOF'
+[
+  {
+    "name": "overview-zero-test",
+    "type": "voc",
+    "eap": "Test.eap",
+    "template": "test.j2",
+    "title": "Test",
+    "publication-state": "https://data.vlaanderen.be/id/concept/StandaardStatus/KandidaatStandaard",
+    "publication-date": "2026-01-01",
+    "translation": [
+      { "language": "nl", "template": "test.j2", "title": "Test", "translationjson": "test_nl.json", "mergefile": "merge_test_nl.jsonld", "autotranslate": false }
+    ]
+  }
+]
+EOF
+echo "doc/overview-zero-test" > "${OC0_WS}/checkouts.txt"
+cp "${CONFIG_JSON}" "${OC0_WS}/config/config.json"
+jq -s '.[0] + .[1][0]' \
+    "${OC0_WS}/src/doc/overview-zero-test/.publication-point.json" \
+    "${OC0_WS}/src/doc/overview-zero-test/.names.json" \
+    > "${OC0_WS}/report4/doc/overview-zero-test/all-overview-zero-test.jsonld"
+# No overview images placed in target — simulate a spec without a site-skeleton
+mkdir -p "${OC0_WS}/target/doc/overview-zero-test/html"
+
+docker run --rm \
+    -v "${OC0_WS}:${CONTAINER_WORKSPACE}" \
+    -e TOOLCHAIN_TOKEN="${CI_TOKEN}" \
+    -e CIRCLE_BRANCH="test" \
+    -e CIRCLE_WORKING_DIRECTORY="/usr/local/lib/pipeline" \
+    -e AZURETRANSLATIONKEY="${AZURETRANSLATIONKEY:-dummy}" \
+    "${IMAGE}" render-details4.sh "${CONTAINER_WORKSPACE}" metadata "${CONTAINER_WORKSPACE}/config" >/dev/null 2>&1
+assert_exit 0 "$?"
+META_FILE="${OC0_WS}/report4/doc/overview-zero-test/html/meta_overview-zero-test_nl.json"
+assert_file_exists "${META_FILE}" "metadata file for overview-zero-test"
+assert_json_valid "${META_FILE}" "metadata is valid JSON"
+OC_COUNT=$(jq -r '.overviewImageCount // "absent"' "${META_FILE}")
+if [ "${OC_COUNT}" = "absent" ]; then
+    echo "PASS: overviewImageCount is absent when no overview images exist"
+else
+    echo "FAIL: expected overviewImageCount to be absent, got ${OC_COUNT}"
+    jq '.' "${META_FILE}"
+    OVERVIEW_IMAGE_COUNT_FAILED=1
+fi
+end_test || OVERVIEW_IMAGE_COUNT_FAILED=1
+
 # --- test: extract -----------------------------------------------------------
 start_test "extract"
 run_in_container extract-what-4.sh jsonld "${CONTAINER_WORKSPACE}/config"
@@ -413,6 +542,7 @@ if [ "${CHECKOUT_FAILED:-0}" = "1" ] || \
    [ "${AUTOTRANSLATE_OVERRIDE_FAILED:-0}" = "1" ] || \
    [ "${AUTOTRANSLATE_SPEC_PRIME_FAILED:-0}" = "1" ] || \
    [ "${LANGUAGES_OVERRIDE_FAILED:-0}" = "1" ] || \
+   [ "${OVERVIEW_IMAGE_COUNT_FAILED:-0}" = "1" ] || \
    [ "${EXTRACT_FAILED:-0}" = "1" ] || \
    [ "${RENDER_FAILED:-0}" = "1" ] || \
    [ "${BUNDLE_FAILED:-0}" = "1" ] || \
