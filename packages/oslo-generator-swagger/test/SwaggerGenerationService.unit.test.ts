@@ -10,7 +10,7 @@ import { DataFactory } from 'rdf-data-factory';
 import { rdfParser } from 'rdf-parse';
 import * as yaml from 'js-yaml';
 import { SwaggerGenerationService } from '../lib/SwaggerGenerationService';
-import { kvsInput, kvsOutput } from './data/mockData';
+import { kvsInput } from './data/mockData';
 
 jest.mock('@oslo-flanders/core', () => {
   return {
@@ -829,6 +829,263 @@ describe('SwaggerGenerationService', () => {
 
     // Cleanup
     rmSync('output-embedded', { recursive: true, force: true });
+  });
+
+  describe('recursive subclasses', () => {
+    const superKlasseId = 'urn:oslo-toolchain:test-super';
+    const klasseId = 'urn:oslo-toolchain:test-klasse';
+    const subKlasseId = 'urn:oslo-toolchain:test-sub';
+    const propertyId = 'urn:oslo-toolchain:test-prop';
+
+    const input = {
+      ...kvsInput,
+      classes: [
+        ...kvsInput.classes,
+        {
+          '@id': superKlasseId,
+          '@type': 'Class',
+          assignedURI: 'https://example.org/ns#SuperKlasse',
+          apLabel: [{ '@language': 'nl', '@value': 'SuperKlasse' }],
+          diagramLabel: { '@value': 'SuperKlasse' },
+          scope: 'https://data.vlaanderen.be/id/concept/scope/External',
+          status:
+            'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+        },
+        {
+          '@id': klasseId,
+          '@type': 'Class',
+          assignedURI: 'https://example.org/ns#Klasse',
+          apLabel: [{ '@language': 'nl', '@value': 'Klasse' }],
+          diagramLabel: { '@value': 'Klasse' },
+          scope: 'https://data.vlaanderen.be/id/concept/scope/External',
+          parent: [{ '@id': superKlasseId }],
+          status:
+            'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+        },
+        {
+          '@id': subKlasseId,
+          '@type': 'Class',
+          assignedURI: 'https://example.org/ns#SubKlasse',
+          apLabel: [{ '@language': 'nl', '@value': 'SubKlasse' }],
+          diagramLabel: { '@value': 'SubKlasse' },
+          scope: 'https://data.vlaanderen.be/id/concept/scope/External',
+          parent: [{ '@id': klasseId }],
+          status:
+            'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+        },
+      ],
+      attributes: [
+        ...kvsInput.attributes,
+        {
+          '@id': propertyId,
+          '@type': 'http://www.w3.org/2002/07/owl#ObjectProperty',
+          assignedURI: 'https://example.org/ns#heeftSuperKlasse',
+          apLabel: [
+            { '@language': 'nl', '@value': 'heeftSuperKlasse' },
+          ],
+          diagramLabel: { '@value': 'heeftSuperKlasse' },
+          apDefinition: [
+            {
+              '@language': 'nl',
+              '@value': 'Heeft een SuperKlasse.',
+            },
+          ],
+          domain: { '@id': superKlasseId },
+          range: { '@id': superKlasseId },
+          minCount: {
+            '@value': '0',
+            '@type': 'http://www.w3.org/2001/XMLSchema#integer',
+          },
+          maxCount: {
+            '@value': '*',
+            '@type': 'http://www.w3.org/2001/XMLSchema#integer',
+          },
+          scope:
+            'https://data.vlaanderen.be/id/concept/scope/InPublicationEnvironment',
+          status:
+            'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+        },
+      ],
+    };
+
+    it('should include all descendant classes in oneOf, not just direct subclasses', async () => {
+      const expandedService = <any>new SwaggerGenerationService(
+        logger,
+        <any>{
+          language: 'nl',
+          input: 'data/KVS-Input.json',
+          output: 'output',
+          title: 'My Title',
+          description: 'My Description',
+          contextURL: 'http://example.com/context.jsonld',
+          baseURL: 'http://example.com/',
+          versionAPI: '1.0.0.',
+          versionSwagger: '3.0.4',
+          outputFormat: [OutputFormat.Json],
+          excludeClasses: [],
+          excludeProperties: [],
+          primaryLanguage: 'nl',
+          expanded: true,
+          excludeClassesExpanded: [],
+          excludePropertiesExpanded: [],
+        },
+        store,
+      );
+      await expandedService.store.addQuads(await parseJsonld(input));
+      await expandedService.run();
+
+      const swagger = JSON.parse(
+        readFileSync('output/swagger/example.json').toString(),
+      );
+
+      // SuperKlasse.heeftSuperKlasse should have a oneOf with both
+      // direct subclass (Klasse) and grandchild (SubKlasse)
+      const superKlasse = swagger.components.schemas.SuperKlasse;
+      expect(superKlasse).toBeDefined();
+      const prop = superKlasse.properties.heeftSuperKlasse;
+      expect(prop).toBeDefined();
+      expect(prop.items.oneOf).toBeDefined();
+
+      const refs = prop.items.oneOf.map(
+        (item: any) => item.$ref.split('/').pop(),
+      );
+      expect(refs).toContain('Klasse');
+      expect(refs).toContain('SubKlasse');
+    });
+
+    it('should not include the abstract superclass itself in oneOf', async () => {
+      const eigenaarId = 'urn:oslo-toolchain:test-eigenaar';
+      const abstractInput = {
+        ...input,
+        classes: [
+          // SuperKlasse is abstract, so it's not in classes
+          ...kvsInput.classes,
+          {
+            '@id': eigenaarId,
+            '@type': 'Class',
+            assignedURI: 'https://example.org/ns#Eigenaar',
+            apLabel: [{ '@language': 'nl', '@value': 'Eigenaar' }],
+            diagramLabel: { '@value': 'Eigenaar' },
+            scope: 'https://data.vlaanderen.be/id/concept/scope/External',
+            status:
+              'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+          },
+          {
+            '@id': klasseId,
+            '@type': 'Class',
+            assignedURI: 'https://example.org/ns#Klasse',
+            apLabel: [{ '@language': 'nl', '@value': 'Klasse' }],
+            diagramLabel: { '@value': 'Klasse' },
+            scope: 'https://data.vlaanderen.be/id/concept/scope/External',
+            parent: [{ '@id': superKlasseId }],
+            status:
+              'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+          },
+          {
+            '@id': subKlasseId,
+            '@type': 'Class',
+            assignedURI: 'https://example.org/ns#SubKlasse',
+            apLabel: [{ '@language': 'nl', '@value': 'SubKlasse' }],
+            diagramLabel: { '@value': 'SubKlasse' },
+            scope: 'https://data.vlaanderen.be/id/concept/scope/External',
+            parent: [{ '@id': klasseId }],
+            status:
+              'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+          },
+        ],
+        abstractClasses: [
+          {
+            '@id': superKlasseId,
+            '@type': 'AbstractClass',
+            assignedURI: 'https://example.org/ns#SuperKlasse',
+            apLabel: [{ '@language': 'nl', '@value': 'SuperKlasse' }],
+            diagramLabel: { '@value': 'SuperKlasse' },
+          },
+        ],
+        attributes: [
+          ...kvsInput.attributes,
+          {
+            '@id': propertyId,
+            '@type': 'http://www.w3.org/2002/07/owl#ObjectProperty',
+            assignedURI: 'https://example.org/ns#heeftSuperKlasse',
+            apLabel: [
+              { '@language': 'nl', '@value': 'heeftSuperKlasse' },
+            ],
+            diagramLabel: { '@value': 'heeftSuperKlasse' },
+            apDefinition: [
+              {
+                '@language': 'nl',
+                '@value': 'Heeft een SuperKlasse.',
+              },
+            ],
+            // Eigeneaar is concrete, SuperKlasse (abstract) is the range
+            domain: { '@id': eigenaarId },
+            range: { '@id': superKlasseId },
+            minCount: {
+              '@value': '0',
+              '@type': 'http://www.w3.org/2001/XMLSchema#integer',
+            },
+            maxCount: {
+              '@value': '*',
+              '@type': 'http://www.w3.org/2001/XMLSchema#integer',
+            },
+            scope:
+              'https://data.vlaanderen.be/id/concept/scope/InPublicationEnvironment',
+            status:
+              'https://data.vlaanderen.be/id/concept/StandaardStatus/OntwerpStandaard',
+          },
+        ],
+      };
+
+      const expandedService = <any>new SwaggerGenerationService(
+        logger,
+        <any>{
+          language: 'nl',
+          input: 'data/KVS-Input.json',
+          output: 'output',
+          title: 'My Title',
+          description: 'My Description',
+          contextURL: 'http://example.com/context.jsonld',
+          baseURL: 'http://example.com/',
+          versionAPI: '1.0.0.',
+          versionSwagger: '3.0.4',
+          outputFormat: [OutputFormat.Json],
+          excludeClasses: [],
+          excludeProperties: [],
+          primaryLanguage: 'nl',
+          expanded: true,
+          excludeClassesExpanded: [],
+          excludePropertiesExpanded: [],
+        },
+        store,
+      );
+      await expandedService.store.addQuads(await parseJsonld(abstractInput));
+      await expandedService.run();
+
+      const swagger = JSON.parse(
+        readFileSync('output/swagger/example.json').toString(),
+      );
+
+      // SuperKlasse is abstract, so it should not have its own schema
+      expect(swagger.components.schemas.SuperKlasse).toBeUndefined();
+
+      // Eigenaar.heeftSuperKlasse should have a oneOf with Klasse and SubKlasse
+      // but NOT SuperKlasse (abstract)
+      const prop = swagger.components.schemas.Eigenaar.properties
+        .heeftSuperKlasse;
+      expect(prop).toBeDefined();
+      expect(prop.items.oneOf).toBeDefined();
+
+      const refs = prop.items.oneOf.map(
+        (item: any) => item.$ref.split('/').pop(),
+      );
+      // SuperKlasse is abstract, so it should NOT be in oneOf
+      expect(refs).not.toContain('SuperKlasse');
+      // Klasse is a direct subclass
+      expect(refs).toContain('Klasse');
+      // SubKlasse is a grandchild, should be found recursively
+      expect(refs).toContain('SubKlasse');
+    });
   });
 
   describe('enumerations', () => {
