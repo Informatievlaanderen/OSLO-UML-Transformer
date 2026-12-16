@@ -363,9 +363,9 @@ render_metadata() {
         META_PRIMELANGUAGE=${PRIMELANGUAGE}
     fi
     
-    ARGS=( -i "${JSONI}" -g "${META_PRIMELANGUAGE}" -m "${GOALLANGUAGE}" -h "${HOSTNAME}" -r "/${DROOT}" -u "${URIDOMAIN}" -o "${METAOUTPUT}" -p "${REPORTLINEPREFIX}" )
-    log_command ${REPORTFILE} node /app/html-metadata-generator.js "${ARGS[@]}"
-    if ! node /app/html-metadata-generator.js "${ARGS[@]}" &>>"${REPORTFILE}"; then
+    ARGS=( -i "${JSONI}" -g "${META_PRIMELANGUAGE}" -m "${GOALLANGUAGE}" -h "${HOSTNAME}" -r "/${DROOT}" -u "${URIDOMAIN}" -o "${METAOUTPUT}" -p "${REPORTLINEPREFIX}" -s "${SLINE}" )
+    log_command ${REPORTFILE} node "${SCRIPT_DIR}/html-metadata-generator.js" "${ARGS[@]}"
+    if ! node "${SCRIPT_DIR}/html-metadata-generator.js" "${ARGS[@]}" &>>"${REPORTFILE}"; then
         echo "RENDER-DETAILS: failed"
         execution_strictness
     else
@@ -396,31 +396,12 @@ render_metadata() {
                 fi
             done
         fi
+
+        echo "RENDER-DETAILS: ${METAOUTPUT}"
         
         if [ -f "${METAOUTPUT}" ]; then
             AVAILABLE_JSON=$(printf '%s\n' "${AVAILABLE_LANGUAGES[@]}" | jq -R . | jq -s .)
             jq --argjson availableLanguages "${AVAILABLE_JSON}" '. + {availableLanguages: $availableLanguages}' "${METAOUTPUT}" > /tmp/meta_avail.json && mv /tmp/meta_avail.json "${METAOUTPUT}"
-            
-            OVERVIEW_TARGET="${TARGETDIR}/target/${DROOT}/html"
-            echo "RENDER-DETAILS: looking for overview images in ${OVERVIEW_TARGET}"
-            if [ -d "${OVERVIEW_TARGET}" ]; then
-                echo "RENDER-DETAILS: target directory exists, listing contents..."
-                ls -la "${OVERVIEW_TARGET}" 2>/dev/null || echo "RENDER-DETAILS: (could not list directory)"
-
-                echo "RENDER-DETAILS: counting overview*.jpg and overview*.svg files..."
-                OVERVIEW_COUNT=$(find "${OVERVIEW_TARGET}" -maxdepth 1 -type f \( -name 'overview*.jpg' -o -name 'overview*.svg' \) 2>/dev/null | wc -l | tr -d ' ')
-                echo "RENDER-DETAILS: overviewImageCount raw value: '${OVERVIEW_COUNT}'"
-
-                if [ -n "${OVERVIEW_COUNT}" ] && [ "${OVERVIEW_COUNT}" -gt 0 ]; then
-                    echo "RENDER-DETAILS: injecting overviewImageCount = ${OVERVIEW_COUNT} into metadata"
-                    jq --argjson overviewImageCount "${OVERVIEW_COUNT}" '. + {overviewImageCount: $overviewImageCount}' "${METAOUTPUT}" > /tmp/meta_oc.json && mv /tmp/meta_oc.json "${METAOUTPUT}"
-                    echo "RENDER-DETAILS: overviewImageCount successfully added to metadata"
-                else
-                    echo "RENDER-DETAILS: no overview images found (count was ${OVERVIEW_COUNT:-empty}), skipping overviewImageCount"
-                fi
-            else
-                echo "RENDER-DETAILS: target directory does not exist, cannot count overview images"
-            fi
         fi
         
         pretty_print_json ${METAOUTPUT}

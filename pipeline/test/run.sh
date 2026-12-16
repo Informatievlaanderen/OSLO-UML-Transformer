@@ -292,6 +292,7 @@ cat > "${OC_WS}/src/doc/overview-test/.names.json" << 'EOF'
     "eap": "Test.eap",
     "template": "test.j2",
     "title": "Test",
+    "site": "site-skeleton/overview-test",
     "publication-state": "https://data.vlaanderen.be/id/concept/StandaardStatus/KandidaatStandaard",
     "publication-date": "2026-01-01",
     "translation": [
@@ -307,13 +308,13 @@ jq -s '.[0] + .[1][0]' \
     "${OC_WS}/src/doc/overview-test/.publication-point.json" \
     "${OC_WS}/src/doc/overview-test/.names.json" \
     > "${OC_WS}/report4/doc/overview-test/all-overview-test.jsonld"
-# Simulate copy_skeleton.sh: place overview images in the target html directory
-mkdir -p "${OC_WS}/target/doc/overview-test/html"
-touch "${OC_WS}/target/doc/overview-test/html/overview.jpg"
-touch "${OC_WS}/target/doc/overview-test/html/overview_Aansturing.jpg"
-touch "${OC_WS}/target/doc/overview-test/html/overview_Bemonstering.jpg"
+# Place overview images in the source site-skeleton directory
+mkdir -p "${OC_WS}/src/doc/overview-test/site-skeleton/overview-test"
+touch "${OC_WS}/src/doc/overview-test/site-skeleton/overview-test/overview.jpg"
+touch "${OC_WS}/src/doc/overview-test/site-skeleton/overview-test/overview_Aansturing.jpg"
+touch "${OC_WS}/src/doc/overview-test/site-skeleton/overview-test/overview_Bemonstering.jpg"
 # Also add a non-overview image that should not be counted
-touch "${OC_WS}/target/doc/overview-test/html/some_other.jpg"
+touch "${OC_WS}/src/doc/overview-test/site-skeleton/overview-test/some_other.jpg"
 
 docker run --rm \
     -v "${OC_WS}:${CONTAINER_WORKSPACE}" \
