@@ -986,4 +986,80 @@ describe('SwaggerGenerationService', () => {
       });
     });
   });
+
+  it('should use the last redefinition of an attribute', async () => {
+    const label = (value: string): any => [
+      { '@language': 'nl', '@value': value },
+    ];
+    const classWithIdentifier = (
+      name: string,
+      parents: string[],
+      minCount: string,
+      maxCount: string,
+    ): any[] => [
+      {
+        '@id': `urn:${name}`,
+        '@type': 'Class',
+        assignedURI: `http://example.org/${name}`,
+        apLabel: label(name),
+        parent: parents.map((parent) => ({ '@id': `urn:${parent}` })),
+      },
+      {
+        '@id': `urn:${name}-identifier`,
+        '@type': 'DatatypeProperty',
+        assignedURI: 'http://purl.org/dc/terms/identifier',
+        apLabel: label('identificator'),
+        apDefinition: label(`Identificator van ${name}.`),
+        domain: { '@id': `urn:${name}` },
+        range: { '@id': 'urn:String' },
+        minCount: { '@value': minCount },
+        maxCount: { '@value': maxCount },
+      },
+    ];
+    const redefinition = (child: string, parent: string): any => ({
+      '@id': `urn:${child}-redefines-${parent}`,
+      '@type': 'oslo:RedefinedAttribute',
+      'oslo:childAttribute': { '@id': `urn:${child}-identifier` },
+      'oslo:parentAttribute': { '@id': `urn:${parent}-identifier` },
+    });
+
+    store.addQuads(
+      await parseJsonld({
+        '@context': kvsInput['@context'],
+        '@graph': [
+          {
+            '@id': 'urn:String',
+            '@type': 'Datatype',
+            assignedURI: 'http://www.w3.org/2001/XMLSchema#string',
+            apLabel: label('String'),
+          },
+          ...classWithIdentifier('Agent', [], '0', '*'),
+          ...classWithIdentifier('Persoon', ['Agent'], '1', '1'),
+          ...classWithIdentifier('Zorgverlener', ['Agent', 'Persoon'], '0', '1'),
+          redefinition('Persoon', 'Agent'),
+          redefinition('Zorgverlener', 'Persoon'),
+        ],
+      }),
+    );
+    const schemas = service.createSchemas();
+
+    expect(schemas.Agent.properties.identificator.type).toBe('array');
+    expect(schemas.Agent.required).toEqual(['@type']);
+
+    expect(schemas.Persoon.properties.identificator).toEqual({
+      $ref: '#/components/schemas/Persoon.identificator',
+    });
+    expect(schemas['Persoon.identificator'].description).toBe(
+      'Identificator van Persoon.',
+    );
+    expect(schemas.Persoon.required).toEqual(['@type', 'identificator']);
+
+    expect(schemas.Zorgverlener.properties.identificator).toEqual({
+      $ref: '#/components/schemas/Zorgverlener.identificator',
+    });
+    expect(schemas['Zorgverlener.identificator'].description).toBe(
+      'Identificator van Zorgverlener.',
+    );
+    expect(schemas.Zorgverlener.required).toEqual(['@type']);
+  });
 });

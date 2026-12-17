@@ -145,6 +145,68 @@ export const jsonldInheritanceData = [
   },
 ];
 
+// The property of AnotherTestClass redefines the one of TestClass from [0..*] to [0..1]
+export const jsonldRedefinedPropertyData = [
+  ...jsonldInheritanceData.slice(0, 2),
+  {
+    '@id': 'http://example.org/.well-known/id/property/1',
+    'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#assignedURI': {
+      '@id': 'http://example.org/id/property/1',
+    },
+    '@type': 'http://www.w3.org/2002/07/owl#DatatypeProperty',
+    'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#apLabel': [
+      {
+        '@language': 'en',
+        '@value': 'TestProperty',
+      },
+    ],
+    'http://www.w3.org/2000/01/rdf-schema#domain': [
+      {
+        '@id': 'http://example.org/.well-known/id/class/1',
+      },
+    ],
+    'http://www.w3.org/2000/01/rdf-schema#range': {
+      '@id': 'http://example.org/.well-known/id/class/2',
+    },
+    'http://www.w3.org/ns/shacl#maxCount': '*',
+  },
+  {
+    '@id': 'http://example.org/.well-known/id/property/2',
+    'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#assignedURI': {
+      '@id': 'http://example.org/id/property/1',
+    },
+    '@type': 'http://www.w3.org/2002/07/owl#DatatypeProperty',
+    'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#apLabel': [
+      {
+        '@language': 'en',
+        '@value': 'TestProperty',
+      },
+    ],
+    'http://www.w3.org/2000/01/rdf-schema#domain': [
+      {
+        '@id': 'http://example.org/.well-known/id/class/2',
+      },
+    ],
+    'http://www.w3.org/2000/01/rdf-schema#range': {
+      '@id': 'http://example.org/.well-known/id/class/2',
+    },
+    'http://www.w3.org/ns/shacl#maxCount': '1',
+  },
+  {
+    '@id': 'http://example.org/.well-known/id/redefinition/1',
+    '@type':
+      'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#RedefinedAttribute',
+    'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#childAttribute':
+      {
+        '@id': 'http://example.org/.well-known/id/property/2',
+      },
+    'https://implementatie.data.vlaanderen.be/ns/oslo-toolchain#parentAttribute':
+      {
+        '@id': 'http://example.org/.well-known/id/property/1',
+      },
+  },
+];
+
 export const classJsonldWithDuplicates = [
   {
     '@id': 'http://example.org/.well-known/id/class/1',
