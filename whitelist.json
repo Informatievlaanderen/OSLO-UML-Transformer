@@ -37,6 +37,8 @@
   "http://xmlns.com/foaf/0.1/",
   "http://www.cidoc-crm.org/cidoc-crm/",
   "https://periodo.github.io/edtf-ontology/edtfo.ttl#",
+  "http://id.loc.gov/datatypes/edtf/",
+  "https://linked.art/ns/terms/",
   "https://schema.org/",
   "http://schema.mobivoc.org/#",
   "http://datex2.eu/vocab/3/Situation#",
