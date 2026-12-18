@@ -1,6 +1,6 @@
 import type { Logger } from '@oslo-flanders/core';
 import type * as RDF from '@rdfjs/types';
-import type { DataFactory } from 'rdf-data-factory';
+import { DataFactory } from 'rdf-data-factory';
 import type { QuadStore } from '../store/QuadStore';
 import { ns } from './namespaces';
 
@@ -324,4 +324,74 @@ export function isEnumeration(store: QuadStore, element: RDF.Term): boolean {
   // Check if the element is in the enumerations list
   const enumerations = store.getEnumerations();
   return enumerations.some((enumeration) => enumeration.equals(element));
+}
+
+function hasAttributesOrParents(subject: RDF.Term, store: QuadStore): boolean {
+  return (
+    store.findSubjects(ns.rdfs('domain'), subject).length > 0 ||
+    store.findObjects(subject, ns.rdfs('subClassOf')).length > 0
+  );
+}
+
+// The converter only gives a type to classes that are on the diagram
+function isOnDiagram(subject: RDF.Term, store: QuadStore): boolean {
+  return store.findObjects(subject, ns.rdf('type')).length > 0;
+}
+
+// Finds the class a dummy stands in for, based on the assigned URI.
+// Returns undefined if the given class is not a dummy, or if there is more than one candidate
+function findRealClass(
+  dummy: RDF.Term,
+  store: QuadStore,
+): RDF.Term | undefined {
+  const assignedUri = store.findObject(dummy, ns.oslo('assignedURI'));
+  if (!assignedUri || hasAttributesOrParents(dummy, store)) return undefined;
+  // All enumerations have this URI, so it doesn't tell which one is meant
+  if (assignedUri.equals(ns.skos('Concept'))) return undefined;
+
+  const sameUri = store.findSubjects(ns.oslo('assignedURI'), assignedUri);
+  const realClasses = sameUri.filter(
+    (item) =>
+      item.value !== dummy.value &&
+      !isEnumeration(store, item) &&
+      // has to say more about the class than the dummy does
+      (hasAttributesOrParents(item, store) ||
+        (isOnDiagram(item, store) && !isOnDiagram(dummy, store))) &&
+      // not a specialisation that reuses the URI of its parent, this also avoids circular inheritance
+      !sameUri.some((other) => isSubclassOf(item, other, store)),
+  );
+  return realClasses.length === 1 ? realClasses[0] : undefined;
+}
+
+/**
+ * Replaces dummy parents by the class they stand in for, so that inheritance can be followed
+ * through rdfs:subClassOf only. A dummy is a copy of a class with the same assigned URI,
+ * but without attributes and parents
+ */
+export function resolveDummyParents(store: QuadStore): void {
+  const df = new DataFactory();
+
+  for (const { object: parent } of store.findQuads(
+    null,
+    ns.rdfs('subClassOf'),
+    null,
+  )) {
+    const realClass = findRealClass(parent, store);
+    if (!realClass) continue;
+
+    // Ranges have to move along with the children, otherwise they lose their subclasses
+    for (const predicate of [ns.rdfs('subClassOf'), ns.rdfs('range')]) {
+      for (const quad of store.findQuads(null, predicate, parent)) {
+        store.removeQuad(quad);
+        store.addQuad(
+          df.quad(
+            quad.subject,
+            quad.predicate,
+            <RDF.Quad_Object>realClass,
+            quad.graph,
+          ),
+        );
+      }
+    }
+  }
 }

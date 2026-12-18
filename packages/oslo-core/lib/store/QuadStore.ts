@@ -4,6 +4,7 @@ import * as N3 from 'n3';
 import { rdfParser } from 'rdf-parse';
 import { fetchFileOrUrl } from '../utils/fetchFileOrUrl';
 import { ns } from '../utils/namespaces';
+import { resolveDummyParents } from '../utils/storeUtils';
 
 @injectable()
 export class QuadStore {
@@ -33,13 +34,15 @@ export class QuadStore {
     const buffer: Buffer = await fetchFileOrUrl(file);
     const textStream = require('streamify-string')(buffer.toString());
 
-    return new Promise<void>((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       rdfParser
         .parse(textStream, { path: file })
         .on('data', (quad: RDF.Quad) => this.store.addQuad(quad))
         .on('error', (error: unknown) => reject(error))
         .on('end', () => resolve());
     });
+
+    resolveDummyParents(this);
   }
 
   public findQuads(

@@ -81,6 +81,23 @@ describe('QuadStore functions', () => {
     expect((<any>store).store.addQuad).toHaveBeenCalled();
   });
 
+  it('should resolve dummy parents after adding quads from a file', async () => {
+    jest.spyOn(_, 'fetchFileOrUrl').mockResolvedValue(
+      Buffer.from(`
+        @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+        @prefix oslo: <${ns.oslo('').value}> .
+        <urn:sub> rdfs:subClassOf <urn:dummy> .
+        <urn:dummy> oslo:assignedURI <urn:P> .
+        <urn:real> oslo:assignedURI <urn:P> .
+        <urn:attribute> rdfs:domain <urn:real> .`),
+    );
+
+    await store.addQuadsFromFile('http://example.org/testFile.ttl');
+
+    const parents = store.getParentsOfClass(df.namedNode('urn:sub'));
+    expect(parents.map((parent) => parent.value)).toEqual(['urn:real']);
+  });
+
   it('should throw an error when parsing the file to RDF goes wrong', async () => {
     // Data snippet misses "." at the end to be valid turtle and parser should fail
     jest

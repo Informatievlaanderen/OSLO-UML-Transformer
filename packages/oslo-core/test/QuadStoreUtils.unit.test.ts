@@ -8,7 +8,11 @@ import { DataFactory } from 'rdf-data-factory';
 import type { Logger } from '../lib/logging/Logger';
 import { QuadStore } from '../lib/store/QuadStore';
 import { ns } from '../lib/utils/namespaces';
-import { areStoresEqual, findAllAttributes } from '../lib/utils/storeUtils';
+import {
+  areStoresEqual,
+  findAllAttributes,
+  resolveDummyParents,
+} from '../lib/utils/storeUtils';
 
 /**
  * Builds a store from { class: assignedURI }, [child, parent] and [attribute, class] pairs.
@@ -302,5 +306,147 @@ describe('findAllAttributes', () => {
     expect(logger.warn).toHaveBeenCalledWith(
       '[QuadStore]: Circular reference detected for http://example.org/A',
     );
+  });
+});
+
+describe('resolveDummyParents', () => {
+  const df = new DataFactory();
+  const id = (name: string): RDF.NamedNode =>
+    df.namedNode(`http://example.org/${name}`);
+  const addType = (store: QuadStore, name: string, type: RDF.NamedNode): void =>
+    store.addQuad(df.quad(id(name), ns.rdf('type'), type));
+  const parentsOf = (name: string, store: QuadStore): string[] =>
+    store
+      .getParentsOfClass(id(name))
+      .map((parent) => parent.value.replace('http://example.org/', ''));
+
+  it('should move the children and ranges of a dummy to the real class', () => {
+    const store = buildStore(
+      id,
+      { Sub: 'urn:sub', Dummy: 'urn:P', OtherDummy: 'urn:P', Real: 'urn:P' },
+      [['Sub', 'Dummy']],
+      [['r1', 'Real']],
+    );
+    store.addQuad(df.quad(id('a1'), ns.rdfs('range'), id('Dummy')));
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Real']);
+    expect(store.getRange(id('a1'))?.value).toBe(id('Real').value);
+  });
+
+  it('should recognise a real class without attributes and parents by its type', () => {
+    // Only classes on the diagram have a type
+    const store = buildStore(
+      id,
+      { Sub: 'urn:sub', Dummy: 'urn:P', Real: 'urn:P' },
+      [['Sub', 'Dummy']],
+      [],
+    );
+    addType(store, 'Real', ns.owl('Class'));
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Real']);
+  });
+
+  it('should not use a specialisation with the same URI as the real class', () => {
+    const store = buildStore(
+      id,
+      { Dummy: 'urn:U', Real: 'urn:U', SubA: 'urn:U', SubB: 'urn:U' },
+      [
+        ['SubA', 'Dummy'],
+        ['SubB', 'Dummy'],
+      ],
+      [
+        ['r1', 'Real'],
+        ['a1', 'SubA'],
+        ['b1', 'SubB'],
+      ],
+    );
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('SubA', store)).toEqual(['Real']);
+    expect(parentsOf('SubB', store)).toEqual(['Real']);
+  });
+
+  it('should keep a parent with attributes', () => {
+    const store = buildStore(
+      id,
+      { Sub: 'urn:sub', Parent: 'urn:P', Other: 'urn:P' },
+      [['Sub', 'Parent']],
+      [
+        ['p1', 'Parent'],
+        ['o1', 'Other'],
+      ],
+    );
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Parent']);
+  });
+
+  it('should keep the dummy when there are several candidates', () => {
+    const store = buildStore(
+      id,
+      { Sub: 'urn:sub', Dummy: 'urn:P', RealA: 'urn:P', RealB: 'urn:P' },
+      [['Sub', 'Dummy']],
+      [
+        ['a1', 'RealA'],
+        ['b1', 'RealB'],
+      ],
+    );
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Dummy']);
+  });
+
+  it('should keep the dummy of an enumeration', () => {
+    // All enumerations have the URI skos:Concept
+    const concept = ns.skos('Concept').value;
+    const store = buildStore(
+      id,
+      { Sub: concept, Dummy: concept, Concept: concept },
+      [['Sub', 'Dummy']],
+      [['c1', 'Concept']],
+    );
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Dummy']);
+  });
+
+  it('should not use an enumeration as the real class', () => {
+    const store = buildStore(
+      id,
+      { Sub: 'urn:sub', Dummy: 'urn:TODO', Enumeration: 'urn:TODO' },
+      [['Sub', 'Dummy']],
+      [],
+    );
+    addType(store, 'Enumeration', ns.skos('Concept'));
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Dummy']);
+  });
+
+  it('should not introduce a circular inheritance', () => {
+    // Real inherits from Sub, which inherits from a dummy of Real
+    const store = buildStore(
+      id,
+      { Sub: 'urn:sub', Dummy: 'urn:P', Real: 'urn:P' },
+      [
+        ['Sub', 'Dummy'],
+        ['Real', 'Sub'],
+      ],
+      [['r1', 'Real']],
+    );
+
+    resolveDummyParents(store);
+
+    expect(parentsOf('Sub', store)).toEqual(['Dummy']);
+    expect(parentsOf('Real', store)).toEqual(['Sub']);
   });
 });
